@@ -76,6 +76,7 @@ textarea{width:100%;height:170px;resize:vertical;margin-bottom:14px;padding:12px
   <button id="sample" class="photo-only">Try a sample</button>
   <button id="play" class="primary" disabled>Play</button>
   <button id="dl" disabled>Download MP3</button>
+  <button id="sendKme" disabled>Send to Keemail Studio</button>
   <div class="tempo"><label for="bpm">Tempo</label><input type="range" id="bpm" min="60" max="150" value="96" disabled><span id="bpmv">96</span></div>
 </div>
 
@@ -347,7 +348,7 @@ Object.keys(GEN).forEach(function(k){
   $('genres').appendChild(b)});
 
 /* ---- Download ---- */
-new MutationObserver(function(){$('dl').disabled=$('play').disabled}).observe($('play'),{attributes:true,attributeFilter:['disabled']});
+new MutationObserver(function(){$('dl').disabled=$('play').disabled;$('sendKme').disabled=$('play').disabled}).observe($('play'),{attributes:true,attributeFilter:['disabled']});
 function renderWav(){
   var sd=60/$('bpm').value/2,steps=N*2,sr=44100,OC=window.OfflineAudioContext||window.webkitOfflineAudioContext;
   var live=[ac,master,verb,dly,noiseBuf],sq=queue,oc;
@@ -399,6 +400,55 @@ $('dl').onclick=async function(){
   b.textContent=msg;b.disabled=!A;
   if(msg!==lab)setTimeout(function(){b.textContent=lab},2200)};
 if(window.claude&&claude.use){try{claude.use('downloads').then(function(d){if(d)$('dl').textContent='Download MP3 (zip)'}).catch(function(){})}catch(e){}}
+
+function ecosystemParentOrigin(){
+  try {
+    if(window.parent===window || !document.referrer) return '';
+    var origin=new URL(document.referrer).origin;
+    return origin==='null'?'':origin;
+  } catch(e){return ''}
+}
+$('sendKme').onclick=async function(){
+  if(!A)return;
+  var b=this,label=b.textContent,target=ecosystemParentOrigin();
+  if(!target){alert('Open Unique Synth inside Keemail Studio to send a generated track.');return}
+  b.disabled=true;b.textContent='Rendering audio…';
+  try{
+    var rendered=await renderWav(),audioBlob;
+    try{audioBlob=toMp3(rendered)}catch(e){audioBlob=toWav(rendered)}
+    window.parent.postMessage({
+      type:'KME_IMPORT_AUDIO',
+      payload:{
+        title:'Unique Synth Export',
+        audio:audioBlob,
+        metadata:{
+          tempo:Number($('bpm').value),
+          genre:G.name||'Auto',
+          generator:'unique-synth',
+          mode:curMode,
+          mimeType:audioBlob.type
+        }
+      }
+    },target);
+    b.textContent='Sent to Keemail Studio';
+    setTimeout(function(){b.textContent=label;b.disabled=!A},2200);
+  }catch(e){
+    b.textContent=label;b.disabled=!A;
+    alert('Could not send audio to Keemail Studio: '+(e&&e.message?e.message:'Unknown error'));
+  }
+};
+window.addEventListener('message',function(event){
+  var target=ecosystemParentOrigin();
+  if(!target || event.origin!==target || !event.data || event.data.type!=='KME_IMPORT_RESULT')return;
+  if(event.data.ok){
+    $('sendKme').textContent='Added to Keemail Studio';
+    setTimeout(function(){$('sendKme').textContent='Send to Keemail Studio';$('sendKme').disabled=!A},2200);
+  }else{
+    $('sendKme').disabled=!A;
+    alert('Keemail Studio could not import this audio: '+(event.data.error||'Unknown error'));
+  }
+});
+
 })();
 </script>
 </body>
